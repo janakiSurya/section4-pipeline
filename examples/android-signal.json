@@ -1,0 +1,8 @@
+{
+  "app_id": "demo",
+  "platform": "android",
+  "build_number": 42,
+  "observed_at": "2026-01-02T00:15:00Z",
+  "critical": false,
+  "export_healthy": true
+}

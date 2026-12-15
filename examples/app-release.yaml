@@ -1,0 +1,32 @@
+schema_version: 1
+app_id: demo
+android:
+  package_name: org.example.demo
+ios:
+  bundle_id: org.example.demo
+rollout:
+  android:
+    update: false
+    project: demo-android
+    location: US
+    sessions_table: demo-android.firebase_sessions.android_sessions
+    crashes_table: demo-android.firebase_crashlytics.android_events
+    max_bytes: 100000000
+    anr_unit: verify-before-use
+    allowed_flags: [demo_checkout]
+    jira_project: DEMO
+    thresholds:
+      sessions: [99.8, 99.5]
+      users: [99.5, 99]
+      anr: [0.20, 0.47]
+  ios:
+    update: false
+    project: demo-ios
+    location: US
+    sessions_table: demo-ios.firebase_sessions.ios_sessions
+    crashes_table: demo-ios.firebase_crashlytics.ios_events
+    max_bytes: 100000000
+    live_since: "2026-01-01T00:00:00Z"
+    stable_hang_rate: null
+    allowed_flags: [demo_checkout]
+    jira_project: DEMO

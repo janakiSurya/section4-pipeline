@@ -1,0 +1,9 @@
+{
+  "app_id": "demo",
+  "platform": "ios",
+  "build_number": 42,
+  "observed_at": "2026-01-02T00:15:00Z",
+  "critical": false,
+  "export_healthy": true,
+  "hang_rate": 1.3
+}

@@ -1,8 +1,8 @@
 # Section 4 setup and integration
 
-Run the commands in the [README](../README.md) from the repository root. Each invocation processes a batch in order and exits.
+Run the commands in the [README](../README.md) from the repository root. Each replay invocation processes a batch in order and exits.
 
-## Inputs
+## Offline replay inputs
 
 1. Supply a [submission manifest](../examples/submission-manifest.json) with schema version 1, app ID, version and the relevant platform object. The controller compares the build number with Android version code or iOS build number. It checks the production track and requires phased release on iOS.
 2. Supply an array of [observations](../examples/observations.json). Each observation identifies one app, platform and build. Use timezone-aware ISO timestamps. The current stage and its start time come from the observation because the submission manifest describes an earlier point in time.
@@ -31,6 +31,63 @@ For per-app overrides pass `--thresholds path/to/limits.json`. Each pair gives t
 
 Here sessions and users mean crash-free percentages. Values below the second boundary are unhealthy. ANR must stay below the first boundary and becomes unhealthy at the second. Hang regression is healthy through the first boundary and unhealthy above the second.
 
-## Outputs and next integration steps
+## Before production
 
-Each JSON line includes release identity, observation time, current percentage, action and reason. Promotion includes a target. Incident flags describe proposed side effects only. A recommendation does not prove the store changed. Before connecting live services, reconcile each decision with the actual store state, require approval for resumes, deduplicate incident delivery and verify telemetry freshness and coverage for each build. Keep credentials and real manifests outside the public repository.
+Install Crashlytics, Firebase Sessions and Remote Config in each app. Confirm that consent and collection settings match the deployment. Default risky features to off in the app, activate fetched values and implement a safe fallback when offline. A kill switch cannot undo an installed binary.
+
+Call the composite action in a trusted app release job **after signing and before production promotion**. Pin the reviewed action commit. The caller must check out the exact release commit and supply the original build workspace, trusted build and release manifests and the archived decoder from its private vault. Use Python-compatible runners with Gradle and the Crashlytics plugin on Android or Xcode and Firebase tools on macOS.
+
+```yaml
+- uses: janakiSurya/section4-pipeline@REVIEWED_COMMIT_SHA
+  with:
+    platform: android
+    project: android
+    asset: vault/demo-mapping.txt
+    build: vault/build-manifest.json
+    release: vault/release-manifest.json
+    receipt: android-receipt.json
+```
+
+Android assumes the standard app module and release variant. Keep the original mapping, mapping ID and plugin intermediates. Confirm the upload task ran with mapping upload enabled. For iOS use platform ios, a zipped dSYM asset, an ios-receipt.json output, and add the tool and plist inputs pointing to upload-symbols and GoogleService-Info.plist. The action verifies the bundle ID and compares the full UUID set using dwarfdump.
+
+Require the job to succeed in the production workflow. Never use continue-on-error. Transfer the resulting receipt privately with the matching submission manifest to the worker. A successful tool exit is upload evidence only. Force a controlled crash in a beta build on each platform and verify readable method names and file locations in Crashlytics before approving production. Do not run privileged app builds on public pull requests.
+
+## Configure a worker
+
+Use a separate persistent directory per app. Keep all real files outside this public checkout. Protect this directory, configuration, approval public key and receipt transfer as deployment infrastructure. The worker trusts them. Start with [app-release.yaml](../examples/app-release.yaml) and merge the rollout block into the app's existing settings. Each enabled platform needs the following.
+
+- A production submission-manifest.json with app ID, version, build, git.commit_sha, store identifiers, tracks and mapping_txt_sha256 or dsyms_sha256. Match the corresponding android-receipt.json or ios-receipt.json to this build.
+- Set update to true only for an approved update. Never use this worker for first releases. Check Play access and coordinate exclusive edit ownership with the submission job. Reading Play state opens and discards an edit, which can interfere with another edit under the same identity.
+- Enable [Crashlytics and Firebase Sessions streaming export](https://firebase.google.com/docs/crashlytics/bigquery-export). Supply per-app, per-platform, production-only tables or deduplicated views in the same location using the [Firebase schema](https://firebase.google.com/docs/crashlytics/bigquery-dataset-schema). Ensure coverage across the entire stage, including streaming and historical rows. Use complete session collection. The query joins fatal events by session ID and counts distinct installations as users. Missing joins block advancement. Set a per-query byte cap and verify costs on real data.
+- Publish a fresh [Android signal](../examples/android-signal.json) or [iOS signal](../examples/ios-signal.json) every 15 minutes via atomic file replacement. The trusted monitoring system must confirm export health independently of crash count and explicitly identify confirmed critical regressions. Do not refresh a timestamp on stale data. Missing signals prevent advancement and can pause iOS.
+- For Android compare the raw [Vitals ANR response](https://developers.google.com/play/developer/reporting/reference/rest/v1beta1/vitals.anrrate/query) against Play Console. Set anr_unit to fraction for 0.0047 or percent for 0.47 representing 0.47%. Until configured, promotion is blocked. Only the last complete UTC hour fully within the observed stage is used. Reporting lag can hold promotion. Stage timing starts when the worker first observes the stage.
+- For iOS supply the confirmed production live_since in UTC and stable_hang_rate from a comparable stable cohort. Supply hang_rate from the app's Apple performance monitoring feed, in matching units such as seconds per foreground hour. [MetricKit and Organizer](https://developer.apple.com/documentation/xcode/analyzing-responsiveness-issues-in-your-shipping-app) require app-specific collection. Missing or delayed measurements must not be represented as zero. The worker evaluates iOS across the live release and follows Apple's phases.
+
+## Credentials and operation
+
+Install requirements.txt in a dedicated environment. Use Google Application Default Credentials for the intended Firebase project, BigQuery jobs and reads, Play Developer Reporting and Play release edits. Use a dedicated service identity and restrict it to the relevant apps. For Apple team API keys supply ASC_ISSUER_ID, ASC_KEY_ID and ASC_PRIVATE_KEY with actual PEM newlines. Use secret injection for SLACK_WEBHOOK_URL, JIRA_BASE_URL (HTTPS Jira Cloud site), JIRA_EMAIL and JIRA_TOKEN. Set jira_project and optionally jira_type. The Jira client needs search and create access.
+
+The commands below can change real stores and send notifications. Run against an isolated test app first. Keep one worker per platform. Mount the same protected state directory across restarts, writable by UID 10001 for Docker. Pass credentials through deployment secrets. Restart the worker after configuration changes.
+
+```sh
+python -m rollout.worker once android --dir /srv/demo --apply
+python -m rollout.worker watch android --dir /srv/demo --apply
+python -m rollout.worker scorecard android --dir /srv/demo > scorecard.jsonl
+```
+
+For the container, pass rollout.worker watch android --dir /state --apply after the image name with the state volume mounted at /state. Substitute ios for Apple. The worker logs failures and retries at the next interval. Monitor the service logs independently, particularly for store authentication errors. If state cannot be verified the worker cannot stop a store. Use the store console during outages.
+
+The SQLite scorecard includes observations, decisions, execution status and notification backlog. Accepted means the write returned successfully. Confirm the actual state on the following check. Pending halts are reconciled against the store. A failed promotion requires a new check. Jira retries look up a deterministic label. Slack delivery is at least once and an ambiguous network failure may duplicate a message. At 100% the worker continues monitoring and raises incidents without requesting a rollback.
+
+## Human approval and feature controls
+
+Generate an Ed25519 key pair in the approver's protected environment. Store only the public PEM as approver.pub in the worker directory. Keep the signing key off the worker. A teammate must review the build, current metrics and operation before issuing a token from the exact submission manifest. Run the signing command in the approver's environment and transfer the token privately.
+
+```sh
+python -m rollout.approval /secure/approver.pem submission-manifest.json ios resume REVIEW-123 > resume.jwt
+python -m rollout.worker resume ios --dir /srv/demo --approval resume.jwt --apply
+python -m rollout.approval /secure/approver.pem submission-manifest.json android disable REVIEW-124 --flag demo_checkout > disable.jwt
+python -m rollout.worker disable android --dir /srv/demo --flag demo_checkout --approval disable.jwt --apply
+```
+
+Tokens expire after 15 minutes and are consumed once per worker database, including failed attempts. Resume requires healthy telemetry and matching symbol evidence. Disable updates an allowlisted top-level boolean through [Remote Config](https://firebase.google.com/docs/remote-config/automate-rc) with an exact ETag. It removes conditional overrides for that flag and sets its default to false **across the Firebase project**. Use isolated projects or dedicated keys. Review conflicts manually. Re-enabling features is a separate human decision.

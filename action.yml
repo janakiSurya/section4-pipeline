@@ -1,0 +1,49 @@
+name: Verify and upload mobile crash symbols
+description: Run in the trusted app build job before promoting to production
+inputs:
+  platform:
+    required: true
+    description: android or ios
+  project:
+    required: true
+    description: App build workspace with the original release outputs
+  asset:
+    required: true
+    description: Path to the archived mapping or dSYM zip
+  build:
+    required: true
+    description: Build manifest path
+  release:
+    required: true
+    description: Signed release manifest path
+  receipt:
+    required: true
+    description: New output path for successful upload evidence
+  tool:
+    required: false
+    description: iOS upload-symbols executable
+  plist:
+    required: false
+    description: iOS GoogleService-Info.plist
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+    - shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        BUILD: ${{ inputs.build }}
+        RELEASE: ${{ inputs.release }}
+        ASSET: ${{ inputs.asset }}
+        PROJECT: ${{ inputs.project }}
+        RECEIPT: ${{ inputs.receipt }}
+        TOOL: ${{ inputs.tool }}
+        PLIST: ${{ inputs.plist }}
+      run: |
+        set -eu
+        if [[ "$PLATFORM" == ios ]]; then
+          test -x "$TOOL" && test -f "$PLIST" || exit 1
+        fi
+        python "$GITHUB_ACTION_PATH/rollout/symbols.py" "$PLATFORM" "$BUILD" "$RELEASE" "$ASSET" "$PROJECT" "$RECEIPT" --tool "$TOOL" --plist "$PLIST"

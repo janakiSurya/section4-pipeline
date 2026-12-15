@@ -9,3 +9,11 @@ __pycache__/
 *.db
 state/
 .DS_Store
+*.jwt
+*.lock
+*.p12
+*.key
+*service-account*.json
+**/GoogleService-Info.plist
+**/google-services.json
+.ruff_cache/

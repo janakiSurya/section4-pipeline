@@ -3,3 +3,4 @@
 !rollout/*.py
 !examples/
 !examples/*.json
+!requirements.txt
