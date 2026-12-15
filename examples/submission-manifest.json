@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "app_id": "demo",
+  "version": {"name": "1.2.0", "build_number": 42},
+  "android": {
+    "package_name": "org.example.demo", "track": "production",
+    "version_code": 42, "rollout_fraction": 0.05, "review_status": "promoted_to_production"
+  },
+  "ios": {
+    "bundle_id": "org.example.demo", "track": "appstore",
+    "build_number": 42, "phased_release": true, "review_status": "waiting_for_review"
+  }
+}

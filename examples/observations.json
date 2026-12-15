@@ -1,0 +1,47 @@
+[
+  {
+    "platform": "android",
+    "app_id": "demo",
+    "build_number": 42,
+    "active_update": true,
+    "percent": 5,
+    "stage_started_at": "2026-01-01T00:00:00Z",
+    "observed_at": "2026-01-02T00:00:00Z",
+    "sessions": 1100,
+    "crash_free_sessions": 99.9,
+    "crash_free_users": 99.7,
+    "anr": 0.1,
+    "critical": false,
+    "symbols_verified": true
+  },
+  {
+    "platform": "android",
+    "app_id": "demo",
+    "build_number": 42,
+    "active_update": true,
+    "percent": 20,
+    "stage_started_at": "2026-01-02T00:01:00Z",
+    "observed_at": "2026-01-02T00:15:00Z",
+    "sessions": 100,
+    "crash_free_sessions": 98,
+    "crash_free_users": 99.7,
+    "anr": 0.1,
+    "critical": false,
+    "symbols_verified": true
+  },
+  {
+    "platform": "android",
+    "app_id": "demo",
+    "build_number": 42,
+    "active_update": true,
+    "percent": 20,
+    "stage_started_at": "2026-01-02T00:01:00Z",
+    "observed_at": "2026-01-02T00:30:00Z",
+    "sessions": 200,
+    "crash_free_sessions": 98,
+    "crash_free_users": 99.7,
+    "anr": 0.1,
+    "critical": false,
+    "symbols_verified": true
+  }
+]

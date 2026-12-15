@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+*.pem
+*.p8
+*.jks
+*.sqlite*
+*.db
+state/
+.DS_Store
